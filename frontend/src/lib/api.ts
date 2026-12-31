@@ -59,6 +59,21 @@ export interface Health {
   max_file_mb: number;
 }
 
+/** Random id for this browser: the server lists only the scans this browser created. */
+const CLIENT_KEY = 'neuroseg-client';
+export const clientId = (() => {
+  try {
+    let id = localStorage.getItem(CLIENT_KEY);
+    if (!id) {
+      id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem(CLIENT_KEY, id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+})();
+
 export class ApiError extends Error {
   constructor(message: string, public status: number) {
     super(message);
@@ -78,7 +93,7 @@ const errorMessage = async (res: Response) => {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(API_URL + path, init);
+    res = await fetch(API_URL + path, { ...init, headers: { ...(init?.headers || {}), 'X-Client-Id': clientId } });
   } catch {
     throw new ApiError('Cannot reach the analysis server. Is the backend running?', 0);
   }
@@ -101,6 +116,7 @@ export const api = {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', `${API_URL}/api/scans`);
+      xhr.setRequestHeader('X-Client-Id', clientId);
       xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
       xhr.onerror = () => reject(new ApiError('Upload failed. Check your connection and that the server is running.', 0));
       xhr.onload = () => {

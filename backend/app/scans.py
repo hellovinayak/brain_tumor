@@ -51,11 +51,12 @@ class Store:
             self._meta[meta["id"]] = meta
 
     # Metadata
-    def create(self, label: str, source: str, files: dict[str, str]) -> dict:
+    def create(self, label: str, source: str, files: dict[str, str], owner: str = "") -> dict:
         scan_id = new_id()
         meta = {
             "id": scan_id,
             "label": label,
+            "owner": owner,
             "source": source,
             "files": files,
             "status": "queued",
@@ -88,8 +89,13 @@ class Store:
     def get(self, scan_id: str) -> Optional[dict]:
         return self._meta.get(scan_id)
 
-    def list(self) -> list[dict]:
-        return sorted(self._meta.values(), key=lambda m: m["created_at"], reverse=True)
+    def list(self, owner: str) -> list[dict]:
+        # Scans from before owners existed have no "owner" key and are listed to everyone
+        mine = (m for m in self._meta.values() if m.get("owner", owner) == owner)
+        return sorted(mine, key=lambda m: m["created_at"], reverse=True)
+
+    def waiting(self) -> int:
+        return sum(1 for m in self._meta.values() if m["status"] == "queued")
 
     def delete(self, scan_id: str) -> bool:
         with self._lock:

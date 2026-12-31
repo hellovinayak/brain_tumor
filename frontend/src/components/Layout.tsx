@@ -1,6 +1,8 @@
 import { ReactNode, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { Brain, Info, Menu, X } from 'lucide-react';
+import { Brain, Info, Menu, Monitor, Moon, Sun, X } from 'lucide-react';
+import { ThemeChoice, useTheme } from '../lib/theme';
+import InstallButton from './InstallButton';
 import { useHealth } from '../lib/hooks';
 
 const NAV = [
@@ -23,13 +25,42 @@ function ModelStatus() {
   const dot = { offline: 'bg-rose-500', loading: 'bg-slate-300', ready: 'bg-emerald-500', missing: 'bg-amber-500' }[state];
   return (
     <span
-      className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600"
+      className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-surface px-3 py-1 text-xs font-medium text-slate-600"
       title={health?.model_error ?? health?.model ?? ''}
       role="status"
     >
       <span className={`h-2 w-2 rounded-full ${dot}`} />
       {text}
     </span>
+  );
+}
+
+const THEMES: { id: ThemeChoice; label: string; Icon: typeof Sun }[] = [
+  { id: 'light', label: 'Light', Icon: Sun },
+  { id: 'dark', label: 'Dark', Icon: Moon },
+  { id: 'system', label: 'Match device', Icon: Monitor },
+];
+
+function ThemeSwitch() {
+  const [choice, setChoice] = useTheme();
+  return (
+    <div role="radiogroup" aria-label="Colour theme" className="inline-flex rounded-full border border-slate-200 bg-surface p-0.5">
+      {THEMES.map(({ id, label, Icon }) => (
+        <button
+          key={id}
+          role="radio"
+          aria-checked={choice === id}
+          aria-label={label}
+          title={label}
+          onClick={() => setChoice(id)}
+          className={`rounded-full p-1.5 transition-colors ${
+            choice === id ? 'bg-brand-600 text-white' : 'text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Icon className="h-3.5 w-3.5" />
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -41,7 +72,7 @@ export default function Layout({ children }: { children: ReactNode }) {
     }`;
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 backdrop-blur print:hidden">
+      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-surface/90 backdrop-blur print:hidden">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-4 sm:px-6">
           <NavLink to="/" className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-white">
@@ -59,8 +90,10 @@ export default function Layout({ children }: { children: ReactNode }) {
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto hidden md:block">
+          <div className="ml-auto hidden items-center gap-3 md:flex">
             <ModelStatus />
+            <InstallButton />
+            <ThemeSwitch />
           </div>
           <button className="btn-ghost ml-auto p-2 md:hidden" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}>
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -73,8 +106,12 @@ export default function Layout({ children }: { children: ReactNode }) {
                 {n.label}
               </NavLink>
             ))}
-            <div className="pt-2">
+            <div className="flex items-center justify-between gap-3 pt-2">
               <ModelStatus />
+              <div className="flex items-center gap-2">
+                <InstallButton />
+                <ThemeSwitch />
+              </div>
             </div>
           </nav>
         )}
@@ -82,7 +119,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6">{children}</main>
 
-      <footer className="border-t border-slate-200/80 bg-white print:hidden">
+      <footer className="border-t border-slate-200/80 bg-surface print:hidden">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p className="flex items-center gap-1.5">
             <Info className="h-3.5 w-3.5 text-slate-400" />

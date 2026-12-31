@@ -6,14 +6,17 @@ Research and education only: not a medical device.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from . import analysis, config
@@ -43,8 +46,26 @@ app.add_middleware(
 )
 
 
+_CLIENT = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+
+
+def owner_of(client_id: Optional[str]) -> str:
+    """Each browser sends a random X-Client-Id; scans are listed only to the browser that made them.
+    Scan ids are random, so a scan's page can still be shared by link."""
+    if not client_id or not _CLIENT.match(client_id):
+        return ""
+    return hashlib.sha256(client_id.encode()).hexdigest()[:32]
+
+
+def check_capacity() -> None:
+    if not segmenter.ready:
+        raise HTTPException(503, segmenter.error or "The model is not loaded.")
+    if store.waiting() >= config.MAX_QUEUE:
+        raise HTTPException(429, "The server is busy with other scans. Please try again in a few minutes.")
+
+
 def public(meta: dict) -> dict:
-    out = {k: v for k, v in meta.items() if k != "files"}
+    out = {k: v for k, v in meta.items() if k not in ("files", "owner")}
     out["sequences"] = sorted(meta["files"].keys())
     if meta["status"] == "queued":
         out["queue_position"] = store.queue_position(meta["id"])
@@ -121,10 +142,10 @@ async def create_scan(
     t1: Optional[UploadFile] = File(None),
     t2: Optional[UploadFile] = File(None),
     stack: Optional[UploadFile] = File(None),
+    x_client_id: Optional[str] = Header(None),
 ):
     """Upload FLAIR, T1ce, T1 and T2 as separate files, or one 4D file (FLAIR, T1, T1ce, T2)."""
-    if not segmenter.ready:
-        raise HTTPException(503, segmenter.error or "The model is not loaded.")
+    check_capacity()
     uploads = {"flair": flair, "t1ce": t1ce, "t1": t1, "t2": t2, "stack": stack}
     given = {role: f for role, f in uploads.items() if f is not None and f.filename}
     if "stack" in given:
@@ -134,7 +155,7 @@ async def create_scan(
         if missing:
             raise HTTPException(400, "Please add all four sequences. Missing: " + ", ".join(missing) + ".")
 
-    meta = store.create(_clean_label(label), "upload", {})
+    meta = store.create(_clean_label(label), "upload", {}, owner_of(x_client_id))
     folder = scan_dir(meta["id"])
     try:
         files = {role: await _save_upload(f, folder, role) for role, f in given.items()}
@@ -168,14 +189,13 @@ def find_sample() -> Optional[tuple[dict, str]]:
 
 
 @app.post("/api/scans/sample")
-def create_sample_scan():
-    if not segmenter.ready:
-        raise HTTPException(503, segmenter.error or "The model is not loaded.")
+def create_sample_scan(x_client_id: Optional[str] = Header(None)):
+    check_capacity()
     sample = find_sample()
     if sample is None:
         raise HTTPException(404, "No sample case found. Run: python scripts/download_sample.py")
     files, name = sample
-    meta = store.create(f"Sample case · {name}", "sample", files)
+    meta = store.create(f"Sample case · {name}", "sample", files, owner_of(x_client_id))
     enqueue(meta["id"])
     return public(meta)
 
@@ -184,8 +204,8 @@ def create_sample_scan():
 
 
 @app.get("/api/scans")
-def list_scans():
-    return {"scans": [public(m) for m in store.list()]}
+def list_scans(x_client_id: Optional[str] = Header(None)):
+    return {"scans": [public(m) for m in store.list(owner_of(x_client_id))]}
 
 
 @app.get("/api/scans/{scan_id}")
@@ -194,8 +214,10 @@ def scan_detail(scan_id: str):
 
 
 @app.delete("/api/scans/{scan_id}")
-def delete_scan(scan_id: str):
+def delete_scan(scan_id: str, x_client_id: Optional[str] = Header(None)):
     meta = get_scan(scan_id)
+    if meta.get("owner", "") != owner_of(x_client_id):
+        raise HTTPException(403, "Only the browser that created this scan can delete it.")
     if meta["status"] in ("preparing", "segmenting", "finishing"):
         raise HTTPException(409, "This scan is being analysed. Delete it when it has finished.")
     store.delete(scan_id)
@@ -242,3 +264,25 @@ def download_mask(scan_id: str):
         raise HTTPException(409, "Results are not ready yet.")
     safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in meta["label"])[:40] or scan_id
     return FileResponse(path, media_type="application/gzip", filename=f"{safe}_segmentation.nii.gz")
+
+
+# ── Frontend (single-server mode) ────────────────────────────────────────────
+# After `npm run build`, the API also serves the app, so one address (and one
+# port) runs everything: easier hosting, and HTTPS covers both.
+
+_dist = config.FRONTEND_DIST
+if (_dist / "index.html").exists():
+    if (_dist / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=_dist / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def frontend(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404, "Not found.")
+        candidate = (_dist / path).resolve()
+        if path and candidate.is_file() and candidate.is_relative_to(_dist.resolve()):
+            headers = {"Cache-Control": "no-cache"} if candidate.name in ("sw.js", "manifest.webmanifest") else None
+            return FileResponse(candidate, headers=headers)
+        return FileResponse(_dist / "index.html", headers={"Cache-Control": "no-cache"})
+
+    log.info("Serving the frontend from %s", _dist)

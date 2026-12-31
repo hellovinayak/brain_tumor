@@ -3,24 +3,219 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --surface: 255 255 255;
+    --canvas: 244 248 250;
+    --slate-50: 248 250 252;
+    --slate-100: 241 245 249;
+    --slate-200: 226 232 240;
+    --slate-300: 203 213 225;
+    --slate-400: 148 163 184;
+    --slate-500: 100 116 139;
+    --slate-600: 71 85 105;
+    --slate-700: 51 65 85;
+    --slate-800: 30 41 59;
+    --slate-900: 15 23 42;
+    --brand-50: 239 250 248;
+    --brand-100: 215 242 238;
+    --brand-200: 176 228 221;
+    --brand-300: 127 207 198;
+    --brand-400: 75 179 170;
+    --brand-500: 42 151 143;
+    --brand-600: 30 122 116;
+    --brand-700: 27 98 94;
+    --brand-800: 26 79 76;
+    --brand-900: 24 63 61;
+    --emerald-50: 236 253 245;
+    --emerald-100: 209 250 229;
+    --emerald-200: 167 243 208;
+    --emerald-300: 110 231 183;
+    --emerald-400: 52 211 153;
+    --emerald-500: 16 185 129;
+    --emerald-600: 5 150 105;
+    --emerald-700: 4 120 87;
+    --emerald-800: 6 95 70;
+    --emerald-900: 6 78 59;
+    --amber-50: 255 251 235;
+    --amber-100: 254 243 199;
+    --amber-200: 253 230 138;
+    --amber-300: 252 211 77;
+    --amber-400: 251 191 36;
+    --amber-500: 245 158 11;
+    --amber-600: 217 119 6;
+    --amber-700: 180 83 9;
+    --amber-800: 146 64 14;
+    --amber-900: 120 53 15;
+    --rose-50: 255 241 242;
+    --rose-100: 255 228 230;
+    --rose-200: 254 205 211;
+    --rose-300: 253 164 175;
+    --rose-400: 251 113 133;
+    --rose-500: 244 63 94;
+    --rose-600: 225 29 72;
+    --rose-700: 190 18 60;
+    --rose-800: 159 18 57;
+    --rose-900: 136 19 55;
+    --sky-50: 240 249 255;
+    --sky-100: 224 242 254;
+    --sky-200: 186 230 253;
+    --sky-300: 125 211 252;
+    --sky-400: 56 189 248;
+    --sky-500: 14 165 233;
+    --sky-600: 2 132 199;
+    --sky-700: 3 105 161;
+    --sky-800: 7 89 133;
+    --sky-900: 12 74 110;
+  }
+  .dark {
+    color-scheme: dark;
+    --surface: 17 25 39;
+    --canvas: 10 16 28;
+    --slate-50: 22 31 47;
+    --slate-100: 30 41 59;
+    --slate-200: 46 58 78;
+    --slate-300: 71 85 105;
+    --slate-400: 118 132 155;
+    --slate-500: 148 163 184;
+    --slate-600: 176 188 205;
+    --slate-700: 203 213 225;
+    --slate-800: 226 232 240;
+    --slate-900: 241 245 249;
+    --brand-50: 15 46 44;
+    --brand-100: 19 62 59;
+    --brand-200: 27 92 87;
+    --brand-300: 60 150 142;
+    --brand-400: 75 179 170;
+    --brand-500: 42 151 143;
+    --brand-600: 30 122 116;
+    --brand-700: 127 207 198;
+    --brand-800: 176 228 221;
+    --brand-900: 215 242 238;
+    --emerald-50: 8 42 33;
+    --emerald-100: 10 58 44;
+    --emerald-200: 22 88 64;
+    --emerald-300: 52 160 120;
+    --emerald-400: 52 211 153;
+    --emerald-500: 16 185 129;
+    --emerald-600: 16 185 129;
+    --emerald-700: 110 231 183;
+    --emerald-800: 167 243 208;
+    --emerald-900: 209 250 229;
+    --amber-50: 51 37 10;
+    --amber-100: 66 47 12;
+    --amber-200: 112 78 18;
+    --amber-300: 150 104 24;
+    --amber-400: 251 191 36;
+    --amber-500: 245 158 11;
+    --amber-600: 245 158 11;
+    --amber-700: 252 211 77;
+    --amber-800: 253 230 138;
+    --amber-900: 254 243 199;
+    --rose-50: 60 17 26;
+    --rose-100: 76 20 32;
+    --rose-200: 122 33 50;
+    --rose-300: 170 50 72;
+    --rose-400: 251 113 133;
+    --rose-500: 244 63 94;
+    --rose-600: 251 113 133;
+    --rose-700: 253 164 175;
+    --rose-800: 254 205 211;
+    --rose-900: 255 228 230;
+    --sky-50: 10 40 60;
+    --sky-100: 12 52 78;
+    --sky-200: 22 84 118;
+    --sky-300: 56 150 200;
+    --sky-400: 56 189 248;
+    --sky-500: 14 165 233;
+    --sky-600: 56 189 248;
+    --sky-700: 125 211 252;
+    --sky-800: 186 230 253;
+    --sky-900: 224 242 254;
+  }
   html { -webkit-font-smoothing: antialiased; }
   body { @apply bg-canvas text-slate-800; font-feature-settings: 'cv11', 'ss01'; }
-  :focus-visible { @apply outline-none ring-2 ring-brand-500 ring-offset-2; }
+  :focus-visible { @apply outline-none ring-2 ring-brand-500 ring-offset-2 ring-offset-canvas; }
 }
 
 @layer components {
-  .card { @apply rounded-2xl border border-slate-200/80 bg-white shadow-card; }
+  .card { @apply rounded-2xl border border-slate-200/80 bg-surface shadow-card dark:shadow-none; }
   .card-pad { @apply p-5 sm:p-6; }
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50; }
-  .btn-primary { @apply btn bg-brand-600 text-white hover:bg-brand-700; }
-  .btn-secondary { @apply btn border border-slate-200 bg-white text-slate-700 hover:bg-slate-50; }
+  .btn-primary { @apply btn bg-brand-600 text-white hover:bg-brand-700 dark:hover:bg-brand-500; }
+  .btn-secondary { @apply btn border border-slate-200 bg-surface text-slate-700 hover:bg-slate-50; }
   .btn-ghost { @apply btn text-slate-600 hover:bg-slate-100; }
   .label { @apply mb-1.5 block text-sm font-medium text-slate-700; }
-  .input { @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100; }
+  .input { @apply w-full rounded-xl border border-slate-200 bg-surface px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-200; }
   .num { font-variant-numeric: tabular-nums; }
 }
 
 @media print {
   @page { margin: 14mm; }
   body { background: white; }
+  /* Reports always print light */
+  .dark {
+    --surface: 255 255 255;
+    --canvas: 244 248 250;
+    --slate-50: 248 250 252;
+    --slate-100: 241 245 249;
+    --slate-200: 226 232 240;
+    --slate-300: 203 213 225;
+    --slate-400: 148 163 184;
+    --slate-500: 100 116 139;
+    --slate-600: 71 85 105;
+    --slate-700: 51 65 85;
+    --slate-800: 30 41 59;
+    --slate-900: 15 23 42;
+    --brand-50: 239 250 248;
+    --brand-100: 215 242 238;
+    --brand-200: 176 228 221;
+    --brand-300: 127 207 198;
+    --brand-400: 75 179 170;
+    --brand-500: 42 151 143;
+    --brand-600: 30 122 116;
+    --brand-700: 27 98 94;
+    --brand-800: 26 79 76;
+    --brand-900: 24 63 61;
+    --emerald-50: 236 253 245;
+    --emerald-100: 209 250 229;
+    --emerald-200: 167 243 208;
+    --emerald-300: 110 231 183;
+    --emerald-400: 52 211 153;
+    --emerald-500: 16 185 129;
+    --emerald-600: 5 150 105;
+    --emerald-700: 4 120 87;
+    --emerald-800: 6 95 70;
+    --emerald-900: 6 78 59;
+    --amber-50: 255 251 235;
+    --amber-100: 254 243 199;
+    --amber-200: 253 230 138;
+    --amber-300: 252 211 77;
+    --amber-400: 251 191 36;
+    --amber-500: 245 158 11;
+    --amber-600: 217 119 6;
+    --amber-700: 180 83 9;
+    --amber-800: 146 64 14;
+    --amber-900: 120 53 15;
+    --rose-50: 255 241 242;
+    --rose-100: 255 228 230;
+    --rose-200: 254 205 211;
+    --rose-300: 253 164 175;
+    --rose-400: 251 113 133;
+    --rose-500: 244 63 94;
+    --rose-600: 225 29 72;
+    --rose-700: 190 18 60;
+    --rose-800: 159 18 57;
+    --rose-900: 136 19 55;
+    --sky-50: 240 249 255;
+    --sky-100: 224 242 254;
+    --sky-200: 186 230 253;
+    --sky-300: 125 211 252;
+    --sky-400: 56 189 248;
+    --sky-500: 14 165 233;
+    --sky-600: 2 132 199;
+    --sky-700: 3 105 161;
+    --sky-800: 7 89 133;
+    --sky-900: 12 74 110;
+    color-scheme: light;
+  }
 }

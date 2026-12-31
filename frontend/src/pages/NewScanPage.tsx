@@ -26,7 +26,7 @@ function Steps({ current }: { current: number }) {
         <li key={s} className="flex items-center gap-2">
           <span
             className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold ${
-              i === current ? 'bg-brand-600 text-white' : 'bg-white text-slate-500 ring-1 ring-slate-200'
+              i === current ? 'bg-brand-600 text-white' : 'bg-surface text-slate-500 ring-1 ring-slate-200'
             }`}
             aria-current={i === current ? 'step' : undefined}
           >
@@ -164,7 +164,7 @@ export default function NewScanPage() {
               dragging ? 'border-brand-500 bg-brand-50' : 'border-slate-300 bg-slate-50/60 hover:border-brand-400 hover:bg-brand-50/40'
             }`}
           >
-            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-brand-600 shadow-card">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-surface text-brand-600 shadow-card">
               <UploadCloud className="h-7 w-7" />
             </span>
             <p className="mt-4 text-base font-semibold text-slate-800">Drag and drop files here</p>
@@ -247,7 +247,7 @@ export default function NewScanPage() {
                   return (
                     <li
                       key={s}
-                      className={`flex items-start gap-3 rounded-xl border p-3 ${file ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-white'}`}
+                      className={`flex items-start gap-3 rounded-xl border p-3 ${file ? 'border-emerald-200 bg-emerald-50/60' : 'border-slate-200 bg-surface'}`}
                     >
                       {file ? (
                         <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-label="Added" />
@@ -350,7 +350,7 @@ export default function NewScanPage() {
             </p>
           </section>
 
-          <section className="flex gap-3 rounded-2xl border border-slate-200/80 bg-white/60 p-4 text-sm text-slate-600">
+          <section className="flex gap-3 rounded-2xl border border-slate-200/80 bg-surface/60 p-4 text-sm text-slate-600">
             <ShieldCheck className="h-5 w-5 shrink-0 text-brand-600" />
             <p>Files are processed on this server only. The original uploads are deleted after analysis.</p>
           </section>

@@ -156,7 +156,7 @@ function SummaryPanel({ scan }: { scan: Scan }) {
         </p>
       </section>
 
-      <section className="rounded-2xl border border-slate-200/80 bg-white/60 p-4 text-xs leading-relaxed text-slate-500">
+      <section className="rounded-2xl border border-slate-200/80 bg-surface/60 p-4 text-xs leading-relaxed text-slate-500">
         <p className="flex items-center gap-1.5 font-medium text-slate-600">
           <Clock className="h-3.5 w-3.5" /> Analysed in {s.seconds.toFixed(0)} s on {DEVICE[s.device] ?? s.device}
         </p>

@@ -63,10 +63,14 @@ def nifti_bytes(arr: np.ndarray, compress=True) -> bytes:
     return gzip.compress(raw) if compress else raw
 
 
+ME = {"X-Client-Id": "browser-one-0123456789"}
+OTHER = {"X-Client-Id": "browser-two-0123456789"}
+
+
 def upload_four(client, label="Case A", **override):
     files = {s: (f"case_{s}.nii.gz", nifti_bytes(make_volume(i)), "application/gzip") for i, s in enumerate(("flair", "t1ce", "t1", "t2"))}
     files.update(override)
-    return client.post("/api/scans", data={"label": label}, files=files)
+    return client.post("/api/scans", data={"label": label}, files=files, headers=ME)
 
 
 def wait_done(client, scan_id, timeout=30):
@@ -116,8 +120,12 @@ def test_full_flow(client):
     folder = os.path.join(os.environ["DATA_DIR"], "scans", scan["id"])
     assert not [f for f in os.listdir(folder) if f.startswith(("flair", "t1", "t2"))]
 
-    assert any(x["id"] == scan["id"] for x in client.get("/api/scans").json()["scans"])
-    assert client.delete(f"/api/scans/{scan['id']}").status_code == 200
+    # each browser sees only its own scans; only the owner can delete
+    assert any(x["id"] == scan["id"] for x in client.get("/api/scans", headers=ME).json()["scans"])
+    assert not any(x["id"] == scan["id"] for x in client.get("/api/scans", headers=OTHER).json()["scans"])
+    assert "owner" not in scan
+    assert client.delete(f"/api/scans/{scan['id']}", headers=OTHER).status_code == 403
+    assert client.delete(f"/api/scans/{scan['id']}", headers=ME).status_code == 200
     assert client.get(f"/api/scans/{scan['id']}").status_code == 404
 
 
@@ -149,3 +157,10 @@ def test_bad_ids(client):
     assert client.get("/api/scans/..%2F..%2Fetc").status_code == 404
     assert client.get("/api/scans/doesnotexist").status_code == 404
     assert client.post("/api/scans/sample").status_code == 404
+
+
+def test_queue_limit(client, monkeypatch):
+    from app import config
+    monkeypatch.setattr(config, "MAX_QUEUE", 0)
+    r = upload_four(client)
+    assert r.status_code == 429 and "busy" in r.json()["detail"]

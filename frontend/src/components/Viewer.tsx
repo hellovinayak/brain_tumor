@@ -46,7 +46,7 @@ function Segmented<T extends string>({
           title={o.hint}
           onClick={() => onChange(o.id)}
           className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
-            value === o.id ? 'bg-white text-slate-900 shadow-card' : 'text-slate-600 hover:text-slate-900'
+            value === o.id ? 'bg-surface text-slate-900 shadow-card' : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           {o.name}
@@ -217,7 +217,7 @@ export default function Viewer({ scan }: { scan: Scan }) {
                   onClick={() => setVisible(on ? visible.filter((v) => v !== l.value) : [...visible, l.value].sort())}
                   aria-pressed={on}
                   className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors ${
-                    on ? 'border-slate-300 bg-white text-slate-800' : 'border-slate-200 bg-slate-50 text-slate-400'
+                    on ? 'border-slate-300 bg-surface text-slate-800' : 'border-slate-200 bg-slate-50 text-slate-400'
                   }`}
                 >
                   <span className={`h-3 w-3 rounded-full ${l.colour} ${on ? '' : 'opacity-30'}`} />

@@ -19,7 +19,9 @@ A full-stack web app that segments brain tumours (gliomas) in multi-sequence MRI
 - **Measurements:** volume (cm³) of whole tumour, tumour core, enhancing tumour, necrotic core and edema; share of brain volume; size in mm; side and position in the brain.
 - **Export:** download the segmentation as `.nii.gz` with BraTS labels, which opens in 3D Slicer or ITK-SNAP. A print-ready report has views in all three planes.
 - **History:** every analysed scan with a thumbnail; scans can be deleted.
-- **Privacy:** files are processed on your own server, and the original uploads are deleted after analysis.
+- **Dark mode:** a Light / Dark / Match-device switch, remembered on each device. Printed reports always stay light.
+- **Installable app (PWA):** install it from the browser to get a home-screen icon and a full-screen window on Android, iPhone, Windows, macOS and Linux, plus fast start-up.
+- **Privacy:** files are processed on your own server, and the original uploads are deleted after analysis. Each browser sees only its own scan history.
 
 ## 📸 Screenshots
 
@@ -108,6 +110,36 @@ MODEL_PATH=models/finetuned/model.pt FEATURE_SIZE=48 MODEL_NAME="Swin UNETR · f
 
 Use `FEATURE_SIZE=24` for checkpoints from `MLproject_final.ipynb`.
 
+## 📱 Install it like an app
+
+Once the app is served over **HTTPS** (any host below), open it in a browser:
+
+| Device | How |
+|---|---|
+| Android (Chrome) | Tap **Install app** in the header, or ⋮ → *Install app* |
+| iPhone / iPad (Safari) | Tap **Install app** for the steps: Share → *Add to Home Screen* |
+| Windows / macOS / Linux (Chrome, Edge) | Click **Install app**, or the install icon in the address bar |
+
+On `localhost` you can install it without HTTPS.
+
+## ☁️ Run it anywhere (deploy)
+
+After `npm run build`, the backend also serves the frontend. One address and one port then run everything, and the `Dockerfile` packages it all: the frontend, the API, the model weights and a sample case.
+
+```bash
+docker build -t neuroseg .
+docker run -p 7860:7860 neuroseg        # http://localhost:7860
+```
+
+**Free hosting on Hugging Face Spaces:**
+1. Create a new Space and choose **Docker**.
+2. Push this repository to it. The Space's README needs `sdk: docker` and `app_port: 7860` in its header.
+3. You get an HTTPS link that works on any device and can be installed as an app.
+
+The free CPU tier takes a few minutes per scan, and a GPU Space is much faster. Uploaded scans are temporary there (`DATA_DIR=/tmp/neuroseg`).
+
+Settings for public hosting: `MAX_QUEUE` (default 5 in Docker) limits how many scans can wait at once.
+
 ## 🔌 API
 
 | Method | Path | Purpose |
@@ -159,7 +191,7 @@ The tests cover:
 
 - Trained on adult glioma scans (BraTS). Other tumour types, children's scans or very different scanners may give wrong results.
 - Input must be skull-stripped and co-registered, like BraTS data. Raw DICOM is not supported.
-- There are no user accounts. Run it locally or behind your own authentication.
+- There are no user accounts. Each browser gets a private history, but anyone with a scan's link can view that scan. For real patient data, add authentication.
 
 ## 📚 Credits
 
