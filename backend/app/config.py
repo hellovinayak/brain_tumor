@@ -1,0 +1,34 @@
+"""Settings, read from environment variables (all optional)."""
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _env_path(name: str, default: Path) -> Path:
+    value = os.getenv(name)
+    return Path(value).expanduser().resolve() if value else default
+
+
+# Swin UNETR checkpoint (a dict with "state_dict", as saved by the notebook)
+MODEL_PATH = _env_path("MODEL_PATH", ROOT / "models" / "fold1_f48_ep300_4gpu_dice0_9059" / "model.pt")
+# feature_size must match the checkpoint: 48 for the MONAI pre-trained weights,
+# 24 for the model trained in notebooks/MLproject_final.ipynb
+FEATURE_SIZE = int(os.getenv("FEATURE_SIZE", "48"))
+MODEL_NAME = os.getenv("MODEL_NAME", "Swin UNETR · MONAI pre-trained (BraTS 2021, fold 1)")
+
+# Where scans and results are kept
+DATA_DIR = _env_path("DATA_DIR", ROOT / "backend" / "data")
+SAMPLE_DIR = _env_path("SAMPLE_DIR", ROOT / "samples")
+
+# Inference
+ROI = (128, 128, 128)
+OVERLAP = float(os.getenv("OVERLAP", "0.5"))
+DEVICE = os.getenv("DEVICE", "auto")  # auto | cpu | cuda | mps
+
+# Uploads
+MAX_FILE_MB = int(os.getenv("MAX_FILE_MB", "200"))
+ALLOWED_ORIGINS = [o.strip() for o in os.getenv(
+    "ALLOWED_ORIGINS", "http://localhost:5180,http://127.0.0.1:5180").split(",") if o.strip()]
+
+DATA_DIR.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,22 @@
+# Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# Large / private data
+models/
+samples/
+backend/data/
+*.nii
+*.nii.gz
+!docs/**
+
+.DS_Store
+.env
