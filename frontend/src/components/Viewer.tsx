@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Crosshair, Eye, EyeOff } from 'lucide-react';
 import { Plane, Scan, Sequence, SEQUENCE_INFO, sliceUrl } from '../lib/api';
 
@@ -91,6 +91,26 @@ export default function Viewer({ scan }: { scan: Scan }) {
     return () => el.removeEventListener('wheel', onWheel);
   }, [go]);
 
+  // Touch / pen: swipe left or right on the image to move through slices (vertical swipes still scroll the page)
+  const drag = useRef<{ x: number; id: number } | null>(null);
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    drag.current = { x: e.clientX, id: e.pointerId };
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d || d.id !== e.pointerId) return;
+    const steps = Math.trunc((e.clientX - d.x) / 10);
+    if (steps) {
+      go(steps);
+      d.x += steps * 10;
+    }
+  };
+  const endDrag = () => {
+    drag.current = null;
+  };
+
   // Preload nearby slices so scrolling is smooth
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -122,12 +142,17 @@ export default function Viewer({ scan }: { scan: Scan }) {
       <div
         ref={stageRef}
         tabIndex={0}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        style={{ touchAction: 'pan-y' }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowUp' || e.key === 'ArrowRight') (e.preventDefault(), go(1));
           if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') (e.preventDefault(), go(-1));
         }}
         aria-label={`${plane} slice ${index + 1} of ${count}. Use arrow keys or scroll to move.`}
-        className="relative flex h-[min(70vh,600px)] min-h-[360px] w-full select-none items-center justify-center bg-black"
+        className="relative flex aspect-square w-full md:aspect-auto md:h-[min(70vh,600px)] md:min-h-[360px] select-none items-center justify-center bg-black"
       >
         <div className="relative h-full w-full">
           <img src={base} alt={`${SEQUENCE_INFO[sequence].name} ${plane} slice ${index + 1}`} className="absolute inset-0 h-full w-full object-contain" draggable={false} />
@@ -235,7 +260,7 @@ export default function Viewer({ scan }: { scan: Scan }) {
             <span>Very sure</span>
           </div>
         )}
-        <p className="text-xs text-slate-400">Tip: scroll over the image or use the arrow keys to move through slices.</p>
+        <p className="text-xs text-slate-400">Tip: scroll over the image, use the arrow keys, or swipe left and right on a touch screen to move through slices.</p>
       </div>
     </section>
   );

@@ -1,9 +1,12 @@
 /**
  * Client for the NeuroSeg FastAPI backend.
  * Dev: requests go to /api and Vite proxies them (see vite.config.ts).
- * Production: set VITE_API_URL to the backend's address.
+ * Production: the API serves the app itself, or set VITE_API_URL.
+ * Android / iOS app: the server address comes from Settings (see platform.ts).
  */
-export const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+import { getServer } from './platform';
+
+const apiUrl = () => getServer();
 
 export type Sequence = 'flair' | 't1ce' | 't1' | 't2';
 export type Role = Sequence | 'stack';
@@ -93,9 +96,9 @@ const errorMessage = async (res: Response) => {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(API_URL + path, { ...init, headers: { ...(init?.headers || {}), 'X-Client-Id': clientId } });
+    res = await fetch(apiUrl() + path, { ...init, headers: { ...(init?.headers || {}), 'X-Client-Id': clientId } });
   } catch {
-    throw new ApiError('Cannot reach the analysis server. Is the backend running?', 0);
+    throw new ApiError('Cannot reach the analysis server. Check your connection and the server address in Settings.', 0);
   }
   if (!res.ok) throw new ApiError(await errorMessage(res), res.status);
   return res.json() as Promise<T>;
@@ -103,6 +106,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   health: () => request<Health>('/api/health'),
+  /** Check a server address before saving it. */
+  async ping(server: string): Promise<Health> {
+    const res = await fetch(server.replace(/\/+$/, '') + '/api/health', { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new ApiError(`Server answered ${res.status}`, res.status);
+    const body = await res.json();
+    if (!('model_loaded' in body)) throw new ApiError('That address is not a NeuroSeg server.', 0);
+    return body as Health;
+  },
   scans: () => request<{ scans: Scan[] }>('/api/scans').then((r) => r.scans),
   scan: (id: string) => request<Scan>(`/api/scans/${id}`),
   deleteScan: (id: string) => request<{ deleted: string }>(`/api/scans/${id}`, { method: 'DELETE' }),
@@ -115,7 +126,7 @@ export const api = {
     for (const [role, file] of Object.entries(files)) if (file) form.append(role, file);
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', `${API_URL}/api/scans`);
+      xhr.open('POST', `${apiUrl()}/api/scans`);
       xhr.setRequestHeader('X-Client-Id', clientId);
       xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
       xhr.onerror = () => reject(new ApiError('Upload failed. Check your connection and that the server is running.', 0));
@@ -135,9 +146,9 @@ export const api = {
 };
 
 export const sliceUrl = (id: string, plane: Plane, index: number, layer: Sequence | 'seg' | 'prob', labels?: number[]) =>
-  `${API_URL}/api/scans/${id}/slice/${plane}/${index}.png?layer=${layer}${labels ? `&labels=${labels.join(',')}` : ''}`;
+  `${apiUrl()}/api/scans/${id}/slice/${plane}/${index}.png?layer=${layer}${labels ? `&labels=${labels.join(',')}` : ''}`;
 
-export const maskUrl = (id: string) => `${API_URL}/api/scans/${id}/mask.nii.gz`;
+export const maskUrl = (id: string) => `${apiUrl()}/api/scans/${id}/mask.nii.gz`;
 
 export const isActive = (s: Status) => s === 'queued' || s === 'preparing' || s === 'segmenting' || s === 'finishing';
 

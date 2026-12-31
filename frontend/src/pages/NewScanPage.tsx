@@ -1,8 +1,9 @@
 import { DragEvent, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertCircle, CheckCircle2, FileUp, FlaskConical, Layers, Loader2, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronRight, FileUp, FlaskConical, Layers, Loader2, ShieldCheck, Trash2, UploadCloud } from 'lucide-react';
 import { api, ApiError, formatSize, guessRole, isNifti, Role, Sequence, SEQUENCE_INFO } from '../lib/api';
 import { useHealth } from '../lib/hooks';
+import { isNative } from '../lib/platform';
 
 interface PickedFile {
   file: File;
@@ -122,8 +123,26 @@ export default function NewScanPage() {
             Upload the four MRI sequences of one patient. The AI outlines the tumour in 3D and measures each part of it.
           </p>
         </div>
-        <Steps current={0} />
+        <div className="hidden sm:block">
+          <Steps current={0} />
+        </div>
       </div>
+
+      {/* Phones: the quickest way in, right at the top */}
+      <button
+        className="card flex w-full items-center gap-4 p-4 text-left lg:hidden"
+        onClick={startSample}
+        disabled={!serverReady || !health?.sample_available || startingSample}
+      >
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
+          {startingSample ? <Loader2 className="h-5 w-5 animate-spin" /> : <FlaskConical className="h-5 w-5" />}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-slate-900">Try a sample scan</span>
+          <span className="block text-sm text-slate-500">See the AI work on a public brain MRI</span>
+        </span>
+        <ChevronRight className="h-5 w-5 text-slate-300" />
+      </button>
 
       {(offline || (health && !health.model_loaded)) && (
         <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="alert">
@@ -167,16 +186,18 @@ export default function NewScanPage() {
             <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-surface text-brand-600 shadow-card">
               <UploadCloud className="h-7 w-7" />
             </span>
-            <p className="mt-4 text-base font-semibold text-slate-800">Drag and drop files here</p>
-            <p className="mt-1 text-sm text-slate-500">
+            <p className="mt-4 text-base font-semibold text-slate-800 [@media(pointer:coarse)]:hidden">Drag and drop files here</p>
+            <p className="mt-1 text-sm text-slate-500 [@media(pointer:coarse)]:hidden">
               or <span className="font-semibold text-brand-700 underline underline-offset-2">browse your computer</span>
             </p>
+            <p className="mt-4 hidden text-base font-semibold text-slate-800 [@media(pointer:coarse)]:block">Tap to choose MRI files</p>
+            <p className="mt-1 hidden text-sm text-slate-500 [@media(pointer:coarse)]:block">From Files, Drive or Downloads</p>
             <p className="mt-3 text-xs text-slate-400">Up to {health?.max_file_mb ?? 200} MB per file</p>
             <input
               ref={inputRef}
               type="file"
               multiple
-              accept=".nii,.gz,application/gzip"
+              accept={isNative ? undefined : '.nii,.gz,application/gzip'}
               className="hidden"
               onChange={(e) => {
                 if (e.target.files) addFiles(e.target.files);
@@ -315,7 +336,7 @@ export default function NewScanPage() {
         </section>
 
         <aside className="space-y-6">
-          <section className="card card-pad">
+          <section className="card card-pad hidden lg:block">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
               <FlaskConical className="h-5 w-5" />
             </span>

@@ -31,7 +31,9 @@ MAX_QUEUE = int(os.getenv("MAX_QUEUE", "10"))  # waiting scans before new upload
 # Built frontend (npm run build) served by the API, so one address runs the whole app
 FRONTEND_DIST = _env_path("FRONTEND_DIST", ROOT / "frontend" / "dist")
 MAX_FILE_MB = int(os.getenv("MAX_FILE_MB", "200"))
+# Browser dev server + the Android (https://localhost) and iOS (capacitor://localhost) apps
+APP_ORIGINS = ["capacitor://localhost", "https://localhost", "http://localhost"]
 ALLOWED_ORIGINS = [o.strip() for o in os.getenv(
-    "ALLOWED_ORIGINS", "http://localhost:5180,http://127.0.0.1:5180").split(",") if o.strip()]
+    "ALLOWED_ORIGINS", "http://localhost:5180,http://127.0.0.1:5180").split(",") if o.strip()] + APP_ORIGINS
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)

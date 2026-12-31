@@ -199,3 +199,17 @@ The tests cover:
 - **[MONAI](https://monai.io):** framework and pre-trained weights (Apache 2.0).
 - **BraTS 2021:** Baid et al. (2021); Menze et al., IEEE TMI (2015); Bakas et al., Nature Scientific Data (2017).
 - **Sample scans:** [Medical Segmentation Decathlon](http://medicaldecathlon.com/), Task01 BrainTumour (CC BY-SA 4.0).
+
+## Android app
+
+NeuroSeg is also a real Android app (Capacitor): launch screen, app icon, bottom tab bar, back button, dark mode, haptics and a native share sheet for downloads.
+The app is the interface; the AI runs on a NeuroSeg server (your computer or a hosted one), which you set in **Settings**.
+
+```bash
+cd frontend
+npm run build:mobile && npx cap sync android     # bundle the web app into the Android project
+cd android && ./gradlew assembleDebug            # → app/build/outputs/apk/debug/app-debug.apk (needs JDK 21 + Android SDK)
+npm run android                                  # or build, install and launch on a connected phone/emulator
+```
+
+Run the backend with `--host 0.0.0.0`, then in the app open **Settings → Server address** and enter `http://<your-computer-ip>:8100` (phone on the same Wi-Fi).

@@ -1,8 +1,11 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, CheckCircle2, Clock, Download, Loader2, Printer, Ruler, Sparkles } from 'lucide-react';
 import { formatDate, maskUrl, Plane, Scan, sliceUrl, Status, Summary } from '../lib/api';
 import { useScan } from '../lib/hooks';
 import Viewer, { LABELS } from '../components/Viewer';
+import { notifyDone, saveFile } from '../lib/native';
+import { isNative } from '../lib/platform';
 
 const STAGES: { id: Status; name: string; detail: string }[] = [
   { id: 'queued', name: 'Waiting', detail: 'In line for analysis' },
@@ -65,6 +68,33 @@ function locationText(s: Summary) {
   const side = s.hemisphere === 'midline' ? 'Near the midline' : `${s.hemisphere === 'right' ? 'Right' : 'Left'} side of the brain`;
   const fb = s.front_back === 'middle' ? 'central' : s.front_back === 'front' ? 'towards the front' : 'towards the back';
   return `${side}, ${fb}`;
+}
+
+function DownloadButton({ scan }: { scan: Scan }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const name = `${scan.label.replace(/[^\w-]+/g, '_').slice(0, 40) || scan.id}_segmentation.nii.gz`;
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await saveFile(maskUrl(scan.id), name);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (!/cancel/i.test(msg)) setError('Could not save the file.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button className="btn-primary w-full" onClick={save} disabled={busy}>
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+        {isNative ? 'Save or share segmentation' : 'Download segmentation (.nii.gz)'}
+      </button>
+      {error && <p className="text-sm text-rose-700">{error}</p>}
+    </>
+  );
 }
 
 function SummaryPanel({ scan }: { scan: Scan }) {
@@ -143,14 +173,13 @@ function SummaryPanel({ scan }: { scan: Scan }) {
       )}
 
       <section className="card card-pad space-y-3">
-        <a className="btn-primary w-full" href={maskUrl(scan.id)} download>
-          <Download className="h-4 w-4" />
-          Download segmentation (.nii.gz)
-        </a>
-        <button className="btn-secondary w-full" onClick={() => window.print()}>
-          <Printer className="h-4 w-4" />
-          Print report
-        </button>
+        <DownloadButton scan={scan} />
+        {!isNative && (
+          <button className="btn-secondary w-full" onClick={() => window.print()}>
+            <Printer className="h-4 w-4" />
+            Print report
+          </button>
+        )}
         <p className="text-xs leading-relaxed text-slate-500">
           The file opens in medical viewers such as 3D Slicer or ITK-SNAP. Labels: 1 necrotic core, 2 edema, 4 enhancing tumour.
         </p>
@@ -220,6 +249,16 @@ function Report({ scan }: { scan: Scan }) {
 export default function ScanPage() {
   const { id } = useParams();
   const { scan, error } = useScan(id);
+  // Vibrate once when an analysis we watched finishes (app only)
+  const watched = useRef(false);
+  useEffect(() => {
+    if (!scan) return;
+    if (scan.status !== 'done' && scan.status !== 'failed') watched.current = true;
+    else if (watched.current) {
+      watched.current = false;
+      notifyDone(scan.status === 'done');
+    }
+  }, [scan?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error && !scan) {
     return (
