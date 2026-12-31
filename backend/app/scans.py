@@ -94,6 +94,19 @@ class Store:
         mine = (m for m in self._meta.values() if m.get("owner", owner) == owner)
         return sorted(mine, key=lambda m: m["created_at"], reverse=True)
 
+    def reassign(self, old_owner: str, new_owner: str) -> int:
+        """Move a device's scans to an account when the user signs in on it."""
+        if not old_owner:
+            return 0
+        moved = [m for m in list(self._meta.values()) if m.get("owner") == old_owner]
+        for m in moved:
+            self.update(m["id"], owner=new_owner)
+        return len(moved)
+
+    def delete_owned(self, owner: str) -> None:
+        for m in [m for m in list(self._meta.values()) if m.get("owner") == owner]:
+            self.delete(m["id"])
+
     def waiting(self) -> int:
         return sum(1 for m in self._meta.values() if m["status"] == "queued")
 

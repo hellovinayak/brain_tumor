@@ -13,13 +13,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from . import analysis, config
+from .accounts import ROLES as PROFILE_ROLES, AccountError, accounts
 from .inference import SEQUENCES, segmenter
 from .scans import enqueue, scan_dir, start_worker, store
 
@@ -41,7 +42,7 @@ app = FastAPI(title="NeuroSeg API", version="1.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.ALLOWED_ORIGINS,
-    allow_methods=["GET", "POST", "DELETE"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["*"],
 )
 
@@ -49,12 +50,37 @@ app.add_middleware(
 _CLIENT = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 
 
-def owner_of(client_id: Optional[str]) -> str:
-    """Each browser sends a random X-Client-Id; scans are listed only to the browser that made them.
-    Scan ids are random, so a scan's page can still be shared by link."""
+def device_owner(client_id: Optional[str]) -> str:
+    """Each browser sends a random X-Client-Id; without an account, scans belong to that browser."""
     if not client_id or not _CLIENT.match(client_id):
         return ""
     return hashlib.sha256(client_id.encode()).hexdigest()[:32]
+
+
+def bearer(authorization: Optional[str]) -> Optional[str]:
+    if authorization and authorization.lower().startswith("bearer "):
+        return authorization[7:].strip() or None
+    return None
+
+
+def current_user(authorization: Optional[str] = Header(None)) -> Optional[dict]:
+    return accounts.user_for(bearer(authorization))
+
+
+def require_user(user: Optional[dict] = Depends(current_user)) -> dict:
+    if user is None:
+        raise HTTPException(401, "Please log in again.")
+    return user
+
+
+def owner(user: Optional[dict] = Depends(current_user), x_client_id: Optional[str] = Header(None)) -> str:
+    """Who scans belong to: the signed-in account, else (when allowed) this browser.
+    Scan ids are random, so a scan's page can still be shared by link."""
+    if user:
+        return "user:" + user["id"]
+    if config.REQUIRE_LOGIN:
+        raise HTTPException(401, "Please log in to analyse and view your scans.")
+    return device_owner(x_client_id)
 
 
 def check_capacity() -> None:
@@ -100,6 +126,96 @@ def health():
     }
 
 
+# ── Accounts ─────────────────────────────────────────────────────────────────
+
+
+def _account_call(fn, *args):
+    try:
+        return fn(*args)
+    except AccountError as e:
+        raise HTTPException(e.status, str(e))
+
+
+def _with_stats(user: dict) -> dict:
+    mine = [m for m in store.list("user:" + user["id"]) if m.get("owner")]
+    done = [m for m in mine if m["status"] == "done"]
+    return {
+        **user,
+        "stats": {
+            "scans": len(done),
+            "tumours_found": sum(1 for m in done if (m.get("summary") or {}).get("detected")),
+            "last_scan_at": max((m["created_at"] for m in mine), default=None),
+        },
+    }
+
+
+@app.get("/api/auth/roles")
+def profile_roles():
+    return {"roles": list(PROFILE_ROLES)}
+
+
+@app.post("/api/auth/signup")
+def signup(
+    name: str = Body(...),
+    email: str = Body(...),
+    password: str = Body(...),
+    role: str = Body(""),
+    organisation: str = Body(""),
+    x_client_id: Optional[str] = Header(None),
+):
+    token, user = _account_call(accounts.signup, name, email, password, role, organisation)
+    store.reassign(device_owner(x_client_id), "user:" + user["id"])
+    return {"token": token, "user": _with_stats(user)}
+
+
+@app.post("/api/auth/login")
+def login(email: str = Body(...), password: str = Body(...), x_client_id: Optional[str] = Header(None)):
+    token, user = _account_call(accounts.login, email, password)
+    store.reassign(device_owner(x_client_id), "user:" + user["id"])
+    return {"token": token, "user": _with_stats(user)}
+
+
+@app.post("/api/auth/logout")
+def logout(authorization: Optional[str] = Header(None)):
+    token = bearer(authorization)
+    if token:
+        accounts.logout(token)
+    return {"ok": True}
+
+
+@app.get("/api/auth/me")
+def me(user: dict = Depends(require_user)):
+    return _with_stats(user)
+
+
+@app.patch("/api/auth/me")
+def update_me(
+    name: str = Body(...),
+    role: str = Body(""),
+    organisation: str = Body(""),
+    user: dict = Depends(require_user),
+):
+    return _with_stats(_account_call(accounts.update, user["id"], name, role, organisation))
+
+
+@app.post("/api/auth/password")
+def change_password(
+    current: str = Body(...),
+    new: str = Body(...),
+    user: dict = Depends(require_user),
+    authorization: Optional[str] = Header(None),
+):
+    _account_call(accounts.change_password, user["id"], current, new, bearer(authorization))
+    return {"ok": True}
+
+
+@app.delete("/api/auth/me")
+def delete_me(password: str = Body(..., embed=True), user: dict = Depends(require_user)):
+    _account_call(accounts.delete, user["id"], password)
+    store.delete_owned("user:" + user["id"])
+    return {"deleted": True}
+
+
 # ── Uploads ──────────────────────────────────────────────────────────────────
 
 
@@ -142,7 +258,7 @@ async def create_scan(
     t1: Optional[UploadFile] = File(None),
     t2: Optional[UploadFile] = File(None),
     stack: Optional[UploadFile] = File(None),
-    x_client_id: Optional[str] = Header(None),
+    who: str = Depends(owner),
 ):
     """Upload FLAIR, T1ce, T1 and T2 as separate files, or one 4D file (FLAIR, T1, T1ce, T2)."""
     check_capacity()
@@ -155,7 +271,7 @@ async def create_scan(
         if missing:
             raise HTTPException(400, "Please add all four sequences. Missing: " + ", ".join(missing) + ".")
 
-    meta = store.create(_clean_label(label), "upload", {}, owner_of(x_client_id))
+    meta = store.create(_clean_label(label), "upload", {}, who)
     folder = scan_dir(meta["id"])
     try:
         files = {role: await _save_upload(f, folder, role) for role, f in given.items()}
@@ -189,13 +305,13 @@ def find_sample() -> Optional[tuple[dict, str]]:
 
 
 @app.post("/api/scans/sample")
-def create_sample_scan(x_client_id: Optional[str] = Header(None)):
+def create_sample_scan(who: str = Depends(owner)):
     check_capacity()
     sample = find_sample()
     if sample is None:
         raise HTTPException(404, "No sample case found. Run: python scripts/download_sample.py")
     files, name = sample
-    meta = store.create(f"Sample case · {name}", "sample", files, owner_of(x_client_id))
+    meta = store.create(f"Sample case · {name}", "sample", files, who)
     enqueue(meta["id"])
     return public(meta)
 
@@ -204,8 +320,8 @@ def create_sample_scan(x_client_id: Optional[str] = Header(None)):
 
 
 @app.get("/api/scans")
-def list_scans(x_client_id: Optional[str] = Header(None)):
-    return {"scans": [public(m) for m in store.list(owner_of(x_client_id))]}
+def list_scans(who: str = Depends(owner)):
+    return {"scans": [public(m) for m in store.list(who)]}
 
 
 @app.get("/api/scans/{scan_id}")
@@ -214,10 +330,10 @@ def scan_detail(scan_id: str):
 
 
 @app.delete("/api/scans/{scan_id}")
-def delete_scan(scan_id: str, x_client_id: Optional[str] = Header(None)):
+def delete_scan(scan_id: str, who: str = Depends(owner)):
     meta = get_scan(scan_id)
-    if meta.get("owner", "") != owner_of(x_client_id):
-        raise HTTPException(403, "Only the browser that created this scan can delete it.")
+    if meta.get("owner", "") != who:
+        raise HTTPException(403, "Only the account that created this scan can delete it.")
     if meta["status"] in ("preparing", "segmenting", "finishing"):
         raise HTTPException(409, "This scan is being analysed. Delete it when it has finished.")
     store.delete(scan_id)

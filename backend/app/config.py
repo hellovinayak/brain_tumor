@@ -27,6 +27,8 @@ OVERLAP = float(os.getenv("OVERLAP", "0.5"))
 DEVICE = os.getenv("DEVICE", "auto")  # auto | cpu | cuda | mps
 
 # Uploads
+# Accounts: the app asks people to sign in; with 0 the API also accepts anonymous browsers
+REQUIRE_LOGIN = os.getenv("REQUIRE_LOGIN", "1") not in ("0", "false", "no")
 MAX_QUEUE = int(os.getenv("MAX_QUEUE", "10"))  # waiting scans before new uploads are refused
 # Built frontend (npm run build) served by the API, so one address runs the whole app
 FRONTEND_DIST = _env_path("FRONTEND_DIST", ROOT / "frontend" / "dist")

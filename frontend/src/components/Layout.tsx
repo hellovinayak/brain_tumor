@@ -1,6 +1,8 @@
 import { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
-import { BookOpen, Brain, History, Info, Monitor, Moon, ScanLine, Settings, Sun } from 'lucide-react';
+import { BookOpen, Brain, History, Info, Monitor, Moon, ScanLine, Settings, Sun, UserRound } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { initials, useAuth } from '../lib/auth';
 import { tap } from '../lib/native';
 import { ThemeChoice, useTheme } from '../lib/theme';
 import InstallButton from './InstallButton';
@@ -12,6 +14,9 @@ const NAV = [
   { to: '/about', label: 'How it works', short: 'Guide', end: false, Icon: BookOpen },
   { to: '/settings', label: 'Settings', short: 'Settings', end: false, Icon: Settings },
 ];
+
+/** Phone tabs: Settings lives inside Profile, like most apps */
+const TABS = [...NAV.slice(0, 3), { to: '/profile', label: 'Profile', short: 'Profile', end: false, Icon: UserRound }];
 
 const DEVICE: Record<string, string> = { mps: 'Apple GPU', cuda: 'NVIDIA GPU', cpu: 'CPU' };
 
@@ -75,7 +80,7 @@ function TabBar() {
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="mx-auto grid max-w-lg grid-cols-4">
-        {NAV.map(({ to, short, end, Icon }) => (
+        {TABS.map(({ to, short, end, Icon }) => (
           <NavLink
             key={to}
             to={to}
@@ -89,8 +94,21 @@ function TabBar() {
           >
             {({ isActive }) => (
               <>
-                <span className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${isActive ? 'bg-brand-50' : ''}`}>
-                  <Icon className="h-5 w-5" strokeWidth={isActive ? 2.3 : 2} />
+                <span className="relative flex h-7 w-12 items-center justify-center">
+                  {isActive && (
+                    <motion.span
+                      layoutId="tab-pill"
+                      className="absolute inset-0 rounded-full bg-brand-50"
+                      transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                    />
+                  )}
+                  <motion.span
+                    className="relative"
+                    animate={{ scale: isActive ? 1.08 : 1, y: isActive ? -1 : 0 }}
+                    transition={{ type: 'spring', stiffness: 500, damping: 26 }}
+                  >
+                    <Icon className="h-5 w-5" strokeWidth={isActive ? 2.3 : 2} />
+                  </motion.span>
                 </span>
                 {short}
               </>
@@ -99,6 +117,24 @@ function TabBar() {
         ))}
       </div>
     </nav>
+  );
+}
+
+function AccountButton() {
+  const { user } = useAuth();
+  if (!user) return null;
+  return (
+    <NavLink
+      to="/profile"
+      title={`${user.name} · Profile`}
+      className={({ isActive }) =>
+        `flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold transition-shadow ${
+          isActive ? 'bg-brand-600 text-white ring-4 ring-brand-100' : 'bg-brand-50 text-brand-700 hover:ring-4 hover:ring-brand-50'
+        }`
+      }
+    >
+      {initials(user.name)}
+    </NavLink>
   );
 }
 
@@ -134,6 +170,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <ModelStatus />
             <InstallButton />
             <ThemeSwitch />
+            <AccountButton />
           </div>
           <div className="ml-auto md:hidden">
             <ModelStatus compact />

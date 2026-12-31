@@ -77,6 +77,42 @@ export const clientId = (() => {
   }
 })();
 
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  organisation: string;
+  created_at: number;
+  stats?: { scans: number; tumours_found: number; last_scan_at: number | null };
+}
+
+/** Sign-in token. "Keep me signed in" keeps it across restarts; otherwise only for this session. */
+const TOKEN_KEY = 'neuroseg-token';
+export const session = {
+  get: () => localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY) || '',
+  set(token: string, remember: boolean) {
+    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+    (remember ? localStorage : sessionStorage).setItem(TOKEN_KEY, token);
+  },
+  clear() {
+    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
+  },
+};
+
+let onUnauthorised: () => void = () => {};
+/** Called when the server says the sign-in has expired (see auth.tsx). */
+export const setUnauthorisedHandler = (fn: () => void) => {
+  onUnauthorised = fn;
+};
+
+const authHeaders = (): Record<string, string> => {
+  const token = session.get();
+  return token ? { 'X-Client-Id': clientId, Authorization: `Bearer ${token}` } : { 'X-Client-Id': clientId };
+};
+
 export class ApiError extends Error {
   constructor(message: string, public status: number) {
     super(message);
@@ -96,13 +132,20 @@ const errorMessage = async (res: Response) => {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(apiUrl() + path, { ...init, headers: { ...(init?.headers || {}), 'X-Client-Id': clientId } });
+    res = await fetch(apiUrl() + path, { ...init, headers: { ...(init?.headers || {}), ...authHeaders() } });
   } catch {
     throw new ApiError('Cannot reach the analysis server. Check your connection and the server address in Settings.', 0);
   }
+  if (res.status === 401 && session.get() && !path.startsWith('/api/auth/login')) onUnauthorised();
   if (!res.ok) throw new ApiError(await errorMessage(res), res.status);
   return res.json() as Promise<T>;
 }
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
 
 export const api = {
   health: () => request<Health>('/api/health'),
@@ -119,6 +162,16 @@ export const api = {
   deleteScan: (id: string) => request<{ deleted: string }>(`/api/scans/${id}`, { method: 'DELETE' }),
   sample: () => request<Scan>('/api/scans/sample', { method: 'POST' }),
 
+  // Accounts
+  login: (email: string, password: string) => request<{ token: string; user: User }>('/api/auth/login', json('POST', { email, password })),
+  signup: (body: { name: string; email: string; password: string; role?: string; organisation?: string }) =>
+    request<{ token: string; user: User }>('/api/auth/signup', json('POST', body)),
+  logout: () => request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  me: () => request<User>('/api/auth/me'),
+  updateMe: (body: { name: string; role: string; organisation: string }) => request<User>('/api/auth/me', json('PATCH', body)),
+  changePassword: (current: string, next: string) => request<{ ok: boolean }>('/api/auth/password', json('POST', { current, new: next })),
+  deleteAccount: (password: string) => request<{ deleted: boolean }>('/api/auth/me', json('DELETE', { password })),
+
   /** Upload with progress (fetch has no upload progress). */
   upload(files: Partial<Record<Role, File>>, label: string, onProgress: (fraction: number) => void): Promise<Scan> {
     const form = new FormData();
@@ -127,7 +180,7 @@ export const api = {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', `${apiUrl()}/api/scans`);
-      xhr.setRequestHeader('X-Client-Id', clientId);
+      for (const [k, v] of Object.entries(authHeaders())) xhr.setRequestHeader(k, v);
       xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
       xhr.onerror = () => reject(new ApiError('Upload failed. Check your connection and that the server is running.', 0));
       xhr.onload = () => {
@@ -149,6 +202,8 @@ export const sliceUrl = (id: string, plane: Plane, index: number, layer: Sequenc
   `${apiUrl()}/api/scans/${id}/slice/${plane}/${index}.png?layer=${layer}${labels ? `&labels=${labels.join(',')}` : ''}`;
 
 export const maskUrl = (id: string) => `${apiUrl()}/api/scans/${id}/mask.nii.gz`;
+
+export const PROFILE_ROLES = ['Radiologist', 'Neurosurgeon', 'Oncologist', 'Resident', 'Researcher', 'Student', 'Other'];
 
 export const isActive = (s: Status) => s === 'queued' || s === 'preparing' || s === 'segmenting' || s === 'finishing';
 

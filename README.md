@@ -200,6 +200,12 @@ The tests cover:
 - **BraTS 2021:** Baid et al. (2021); Menze et al., IEEE TMI (2015); Bakas et al., Nature Scientific Data (2017).
 - **Sample scans:** [Medical Segmentation Decathlon](http://medicaldecathlon.com/), Task01 BrainTumour (CC BY-SA 4.0).
 
+### Accounts
+
+Sign up / log in with email and password, a profile (name, role, institution, scan stats), password change, log out and account deletion.
+Passwords are stored as salted PBKDF2-SHA256 hashes; sessions are random tokens (only their hash is kept); repeated wrong passwords are slowed down.
+Scans belong to the signed-in account. Set `REQUIRE_LOGIN=0` to also allow anonymous use of the API.
+
 ## Android app
 
 NeuroSeg is also a real Android app (Capacitor): launch screen, app icon, bottom tab bar, back button, dark mode, haptics and a native share sheet for downloads.

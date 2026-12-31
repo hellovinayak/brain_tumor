@@ -11,6 +11,7 @@ import pytest
 
 os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="neuroseg-test-")
 os.environ["SAMPLE_DIR"] = tempfile.mkdtemp(prefix="neuroseg-sample-")
+os.environ["REQUIRE_LOGIN"] = "0"  # the scan tests below use anonymous browsers; accounts are tested at the end
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -164,3 +165,77 @@ def test_queue_limit(client, monkeypatch):
     monkeypatch.setattr(config, "MAX_QUEUE", 0)
     r = upload_four(client)
     assert r.status_code == 429 and "busy" in r.json()["detail"]
+
+
+# ── Accounts ─────────────────────────────────────────────────────────────────
+
+
+def auth(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_accounts(client, monkeypatch):
+    from app import config
+
+    # sign up; scans made on this device before signing up move to the account
+    device = {"X-Client-Id": "phone-before-signup-01"}
+    files = {s: (f"case_{s}.nii.gz", nifti_bytes(make_volume(i)), "application/gzip") for i, s in enumerate(("flair", "t1ce", "t1", "t2"))}
+    early = client.post("/api/scans", data={"label": "Before"}, files=files, headers=device).json()
+    wait_done(client, early["id"])
+
+    r = client.post("/api/auth/signup", json={"name": " Asha  Rao ", "email": "Asha@Example.com", "password": "brain-scan-42", "role": "Radiologist"}, headers=device)
+    assert r.status_code == 200, r.text
+    token, user = r.json()["token"], r.json()["user"]
+    assert user["name"] == "Asha Rao" and user["email"] == "asha@example.com" and "password" not in user and "salt" not in user
+    assert user["stats"]["scans"] == 1 and user["stats"]["tumours_found"] == 1
+
+    # validation and duplicates
+    assert client.post("/api/auth/signup", json={"name": "X", "email": "asha@example.com", "password": "another-pass"}).status_code == 409
+    assert client.post("/api/auth/signup", json={"name": "X", "email": "not-an-email", "password": "another-pass"}).status_code == 400
+    assert client.post("/api/auth/signup", json={"name": "X", "email": "x@example.com", "password": "short"}).status_code == 400
+
+    # log in, wrong password, me
+    assert client.post("/api/auth/login", json={"email": "asha@example.com", "password": "wrong-password"}).status_code == 401
+    r = client.post("/api/auth/login", json={"email": "ASHA@example.com ", "password": "brain-scan-42"})
+    assert r.status_code == 200
+    token2 = r.json()["token"]
+    assert client.get("/api/auth/me", headers=auth(token2)).json()["email"] == "asha@example.com"
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.get("/api/auth/me", headers=auth("made-up-token")).status_code == 401
+
+    # with login required, scans need an account and are private to it
+    monkeypatch.setattr(config, "REQUIRE_LOGIN", True)
+    assert client.get("/api/scans", headers=ME).status_code == 401
+    mine = client.get("/api/scans", headers=auth(token)).json()["scans"]
+    assert [m["id"] for m in mine if m["label"] == "Before"] == [early["id"]]
+    other = client.post("/api/auth/signup", json={"name": "Dev", "email": "dev@example.com", "password": "different-42"}).json()["token"]
+    assert not client.get("/api/scans", headers=auth(other)).json()["scans"] or all(m["id"] != early["id"] for m in client.get("/api/scans", headers=auth(other)).json()["scans"])
+    assert client.delete(f"/api/scans/{early['id']}", headers=auth(other)).status_code == 403
+
+    # profile edit
+    r = client.patch("/api/auth/me", json={"name": "Dr Asha Rao", "role": "Not a role", "organisation": "City Hospital"}, headers=auth(token))
+    assert r.status_code == 200 and r.json()["name"] == "Dr Asha Rao" and r.json()["role"] == "" and r.json()["organisation"] == "City Hospital"
+
+    # change password signs out other sessions
+    assert client.post("/api/auth/password", json={"current": "nope-nope", "new": "new-pass-123"}, headers=auth(token)).status_code == 403
+    assert client.post("/api/auth/password", json={"current": "brain-scan-42", "new": "new-pass-123"}, headers=auth(token)).status_code == 200
+    assert client.get("/api/auth/me", headers=auth(token2)).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "asha@example.com", "password": "new-pass-123"}).status_code == 200
+
+    # log out
+    assert client.post("/api/auth/logout", headers=auth(token)).status_code == 200
+    assert client.get("/api/auth/me", headers=auth(token)).status_code == 401
+
+    # delete account removes its scans
+    t = client.post("/api/auth/login", json={"email": "asha@example.com", "password": "new-pass-123"}).json()["token"]
+    assert client.request("DELETE", "/api/auth/me", json={"password": "wrong"}, headers=auth(t)).status_code == 403
+    assert client.request("DELETE", "/api/auth/me", json={"password": "new-pass-123"}, headers=auth(t)).status_code == 200
+    assert client.get(f"/api/scans/{early['id']}").status_code == 404
+    assert client.post("/api/auth/login", json={"email": "asha@example.com", "password": "new-pass-123"}).status_code == 401
+
+
+def test_login_attempts_are_limited(client):
+    client.post("/api/auth/signup", json={"name": "Lim", "email": "lim@example.com", "password": "right-password"})
+    codes = [client.post("/api/auth/login", json={"email": "lim@example.com", "password": "bad-guess"}).status_code for _ in range(6)]
+    assert codes[:5] == [401] * 5 and codes[5] == 429
+    assert client.post("/api/auth/login", json={"email": "lim@example.com", "password": "right-password"}).status_code == 429
